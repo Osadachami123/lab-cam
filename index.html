@@ -1,0 +1,1399 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>TagSnap QC - Lab Tag Photo Stamper</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+                        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+                    }
+                }
+            }
+        };
+    </script>
+    <style>
+        body {
+            background-color: #09090b;
+            color: #fafafa;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            overscroll-behavior-y: contain;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        @keyframes toastSlide {
+            0% { opacity: 0; transform: translate(-50%, -14px) scale(0.95); }
+            100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+        }
+        .toast-animate {
+            animation: toastSlide 0.18s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 min-h-screen flex flex-col font-sans">
+
+    <!-- Hidden 1:1 Offscreen Stamping Canvas -->
+    <canvas id="stampCanvas" class="hidden"></canvas>
+    <!-- Hidden File Inputs (Native Camera Fallback & Gallery Picker) -->
+    <input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden">
+    <input type="file" id="galleryInput" accept="image/*" class="hidden">
+
+    <!-- ========================================= -->
+    <!-- TOP HEADER                                -->
+    <!-- ========================================= -->
+    <header class="sticky top-0 z-30 bg-zinc-950/90 backdrop-blur-md border-b border-zinc-800 px-4 py-3 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-amber-400 flex items-center justify-center shadow-lg shadow-amber-900/30 shrink-0">
+                <!-- Inline SVG Camera Icon -->
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 text-black">
+                    <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+                    <circle cx="12" cy="13" r="3"/>
+                </svg>
+            </div>
+            <div>
+                <h1 class="text-base font-extrabold tracking-tight leading-none text-white">TagSnap <span class="text-amber-400">QC</span></h1>
+                <p class="text-[11px] text-zinc-400 font-medium mt-0.5">1:1 Lab Tag Stamper</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <!-- Today's Counter Badge -->
+            <div class="flex items-center gap-1.5 bg-zinc-900 border border-zinc-700 px-3 py-1.5 rounded-full text-xs font-semibold">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-emerald-400">
+                    <polyline points="20 6 9 17 4 12"/>
+                </svg>
+                <span class="text-zinc-400">Today:</span>
+                <strong id="todayCount" class="text-white font-mono">0</strong>
+            </div>
+
+            <!-- Info (i) Icon Button -->
+            <button id="openInfoBtn" type="button" class="p-2 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded-full text-zinc-200 transition active:scale-95" aria-label="About & Developer Credits">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5">
+                    <circle cx="12" cy="12" r="10"/>
+                    <line x1="12" y1="16" x2="12" y2="12"/>
+                    <line x1="12" y1="8" x2="12.01" y2="8"/>
+                </svg>
+            </button>
+
+            <!-- Settings Gear Button -->
+            <button id="openSettingsBtn" type="button" class="p-2 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded-full text-zinc-200 transition active:scale-95" aria-label="Settings">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5">
+                    <circle cx="12" cy="12" r="3"/>
+                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- ========================================= -->
+    <!-- MAIN CONTAINER (HOME SCREEN)              -->
+    <!-- ========================================= -->
+    <main class="flex-1 flex flex-col max-w-md w-full mx-auto p-4 gap-4">
+
+        <section id="screenHome" class="flex-1 flex flex-col justify-between gap-4">
+
+            <!-- Tag Type Selector Card -->
+            <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-3.5 flex flex-col gap-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Active Tag Type</span>
+                    <button id="manageTypesInlineBtn" type="button" class="text-[11px] font-bold text-amber-400 hover:underline">
+                        + Manage
+                    </button>
+                </div>
+                <div id="homeTagTypePills" class="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+                    <!-- Populated via JS -->
+                </div>
+            </div>
+
+            <!-- Quick Auto-Open Camera Toggle -->
+            <div class="bg-zinc-900 border border-zinc-800 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+                <div>
+                    <p class="text-sm font-bold text-white leading-tight">Auto-Open Camera After Save</p>
+                    <p class="text-[11px] text-zinc-400 mt-0.5">Rapid-fire mode for lab tag logging</p>
+                </div>
+                <button id="homeAutoOpenToggle" type="button" role="switch" aria-checked="true" class="relative w-12 h-7 rounded-full bg-emerald-500 transition shrink-0">
+                    <span id="homeAutoOpenKnob" class="absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow transition-transform translate-x-5"></span>
+                </button>
+            </div>
+
+            <!-- Center Status Card -->
+            <div class="flex-1 min-h-[170px] bg-zinc-900/70 border-2 border-dashed border-zinc-800 rounded-3xl p-5 flex flex-col items-center justify-center text-center gap-2.5">
+                <div class="w-14 h-14 rounded-2xl bg-amber-400/10 border border-amber-400/30 flex items-center justify-center">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-7 h-7 text-amber-400">
+                        <rect x="3" y="3" width="18" height="18" rx="3"/>
+                        <path d="M9 12h6"/>
+                        <path d="M12 9v6"/>
+                    </svg>
+                </div>
+                <h2 class="text-xl font-extrabold text-white">
+                    Ready: <span id="heroActiveType" class="text-amber-400 font-mono">6×12</span>
+                </h2>
+                <p class="text-xs text-zinc-400 max-w-[260px]">
+                    1:1 Square • <span id="heroThemeLabel" class="text-zinc-200 font-semibold">Yellow / Black</span> • Corner: <span id="heroCornerLabel" class="text-zinc-200 font-mono font-bold">TR</span>
+                </p>
+            </div>
+
+            <!-- Primary & Secondary Action Buttons -->
+            <div class="flex flex-col gap-2.5">
+                <button id="takePhotoBtn" type="button" class="w-full py-4 bg-amber-400 hover:bg-amber-300 text-black rounded-2xl font-extrabold text-base tracking-wide flex items-center justify-center gap-2.5 shadow-lg shadow-amber-900/25 transition active:scale-[0.98]">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5">
+                        <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+                        <circle cx="12" cy="13" r="3"/>
+                    </svg>
+                    <span>Take Tag Photo</span>
+                </button>
+
+                <button id="pickGalleryBtn" type="button" class="w-full py-3.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-100 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 transition active:scale-[0.98]">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-amber-400">
+                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                        <circle cx="8.5" cy="8.5" r="1.5"/>
+                        <polyline points="21 15 16 10 5 21"/>
+                    </svg>
+                    <span>From Gallery</span>
+                </button>
+            </div>
+
+            <!-- Recent Captures Horizontal Thumbnail Strip -->
+            <div id="recentStripWrap" class="hidden flex-col gap-2 pt-1">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Recent Captures</span>
+                    <span class="text-[11px] text-zinc-500">Tap to re-download</span>
+                </div>
+                <div id="recentStrip" class="flex gap-2.5 overflow-x-auto no-scrollbar pb-1">
+                    <!-- Populated via JS -->
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ========================================= -->
+    <!-- NO-SCROLL COMPACT KEYPAD SCREEN           -->
+    <!-- ========================================= -->
+    <section id="screenKeypad" class="hidden fixed inset-0 z-40 h-[100dvh] w-full max-w-md mx-auto bg-zinc-950 overflow-hidden flex flex-col">
+
+        <!-- Top Bar with Back/Retake & Active Tag Type Badge -->
+        <div class="shrink-0 px-3 py-2 flex items-center justify-between border-b border-zinc-800 bg-zinc-950">
+            <button id="retakeBtn" type="button" class="px-3 py-1.5 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs font-bold flex items-center gap-1.5 active:scale-95 transition">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5">
+                    <polyline points="15 18 9 12 15 6"/>
+                </svg>
+                <span>Back / Retake</span>
+            </button>
+            <span id="keypadTypeBadge" class="px-2.5 py-1 rounded-full bg-amber-400 text-black font-mono text-xs font-extrabold">6×12</span>
+        </div>
+
+        <!-- Flexible 1:1 Live Preview Container -->
+        <div class="flex-1 min-h-0 flex items-center justify-center p-2">
+            <div class="relative max-h-full h-full aspect-square max-w-full rounded-2xl overflow-hidden border-2 border-zinc-700 bg-black shadow-xl">
+                <img id="keypadPreviewImg" src="" alt="1:1 Tag Preview" class="w-full h-full object-cover">
+                <!-- Real-Time Corner Stamp Overlay -->
+                <div id="liveStampOverlay" class="pointer-events-none absolute top-2 right-2 flex flex-col items-end gap-1 max-w-[90%]">
+                    <div id="liveStampBadge" class="px-2.5 py-1 rounded-lg border-2 font-mono font-extrabold text-sm leading-none shadow-lg bg-[#FFD600] text-black border-black truncate max-w-full">
+                        6×12 [____]
+                    </div>
+                    <div id="liveStatusBadge" class="hidden px-2 py-0.5 rounded-md border font-sans font-extrabold text-[10px] leading-none text-white border-white shadow">
+                        PASS
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Compact Controls & Numeric Keypad Area -->
+        <div class="shrink-0 px-3 pb-3 pt-1 flex flex-col gap-1.5 bg-zinc-950">
+
+            <!-- Tag Number Readout + Status Pills -->
+            <div class="bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-1.5 flex items-center justify-between gap-2">
+                <div id="tagNumberDisplay" class="font-mono text-xl font-extrabold tracking-wide text-amber-400 truncate">
+                    6×12 [____]
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                    <button type="button" data-status="NONE" class="status-pill px-2 py-1 rounded-lg border border-zinc-500 bg-zinc-700 text-white text-[10px] font-extrabold transition active:scale-95">NONE</button>
+                    <button type="button" data-status="PASS" class="status-pill px-2 py-1 rounded-lg border border-zinc-700 bg-zinc-950 text-emerald-400 text-[10px] font-extrabold transition active:scale-95">PASS</button>
+                    <button type="button" data-status="FAIL" class="status-pill px-2 py-1 rounded-lg border border-zinc-700 bg-zinc-950 text-red-400 text-[10px] font-extrabold transition active:scale-95">FAIL</button>
+                </div>
+            </div>
+
+            <!-- Built-in Compact Numeric Keypad (0-9, C, Backspace) -->
+            <div class="grid grid-cols-3 gap-1.5">
+                <button type="button" data-key="1" class="num-key h-11 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded-xl font-mono text-xl font-extrabold text-white active:scale-95 transition">1</button>
+                <button type="button" data-key="2" class="num-key h-11 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded-xl font-mono text-xl font-extrabold text-white active:scale-95 transition">2</button>
+                <button type="button" data-key="3" class="num-key h-11 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded-xl font-mono text-xl font-extrabold text-white active:scale-95 transition">3</button>
+                <button type="button" data-key="4" class="num-key h-11 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded-xl font-mono text-xl font-extrabold text-white active:scale-95 transition">4</button>
+                <button type="button" data-key="5" class="num-key h-11 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded-xl font-mono text-xl font-extrabold text-white active:scale-95 transition">5</button>
+                <button type="button" data-key="6" class="num-key h-11 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded-xl font-mono text-xl font-extrabold text-white active:scale-95 transition">6</button>
+                <button type="button" data-key="7" class="num-key h-11 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded-xl font-mono text-xl font-extrabold text-white active:scale-95 transition">7</button>
+                <button type="button" data-key="8" class="num-key h-11 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded-xl font-mono text-xl font-extrabold text-white active:scale-95 transition">8</button>
+                <button type="button" data-key="9" class="num-key h-11 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded-xl font-mono text-xl font-extrabold text-white active:scale-95 transition">9</button>
+                <button id="clearKeyBtn" type="button" class="h-11 bg-zinc-900 hover:bg-red-950/60 border border-zinc-700 rounded-xl font-extrabold text-base text-red-400 active:scale-95 transition">C</button>
+                <button type="button" data-key="0" class="num-key h-11 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded-xl font-mono text-xl font-extrabold text-white active:scale-95 transition">0</button>
+                <button id="backspaceKeyBtn" type="button" class="h-11 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded-xl text-zinc-200 flex items-center justify-center active:scale-95 transition" aria-label="Backspace">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5">
+                        <path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/>
+                        <line x1="18" y1="9" x2="12" y2="15"/>
+                        <line x1="12" y1="9" x2="18" y2="15"/>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Pinned Bottom Action Button -->
+            <button id="okSaveNextBtn" type="button" class="shrink-0 w-full py-3.5 bg-emerald-500 hover:bg-emerald-400 text-black rounded-xl font-extrabold text-base flex items-center justify-center gap-2 shadow-lg shadow-emerald-900/25 active:scale-95 transition disabled:opacity-40 disabled:pointer-events-none" disabled>
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5">
+                    <polyline points="20 6 9 17 4 12"/>
+                </svg>
+                <span>OK • SAVE &amp; NEXT</span>
+            </button>
+        </div>
+    </section>
+
+    <!-- ========================================= -->
+    <!-- LIVE 1:1 SQUARE CAMERA OVERLAY            -->
+    <!-- ========================================= -->
+    <div id="cameraModal" class="hidden fixed inset-0 z-50 bg-black flex flex-col justify-between">
+        <!-- Camera Top Bar -->
+        <div class="p-4 flex items-center justify-between bg-zinc-950/90 border-b border-zinc-800">
+            <button id="closeCameraModalBtn" type="button" class="w-10 h-10 rounded-full bg-zinc-900 border border-zinc-700 text-white flex items-center justify-center active:scale-95 transition" aria-label="Close Camera">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5">
+                    <line x1="18" y1="6" x2="6" y2="18"/>
+                    <line x1="6" y1="6" x2="18" y2="18"/>
+                </svg>
+            </button>
+
+            <div class="flex items-center gap-2">
+                <span class="px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-700 font-mono text-xs font-extrabold text-white">1:1</span>
+                <span id="cameraTypeBadge" class="px-2.5 py-1 rounded-full bg-amber-400 font-mono text-xs font-extrabold text-black">6×12</span>
+            </div>
+
+            <!-- Flash / Torch Toggle Button -->
+            <button id="torchToggleBtn" type="button" class="w-10 h-10 rounded-full bg-zinc-900 border border-zinc-700 text-zinc-200 flex items-center justify-center active:scale-95 transition" aria-label="Toggle Flash">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5">
+                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+                </svg>
+            </button>
+        </div>
+
+        <!-- Centered 1:1 Square Viewfinder -->
+        <div class="flex-1 flex items-center justify-center p-4 bg-black">
+            <div class="relative w-full max-w-md aspect-square rounded-3xl overflow-hidden bg-zinc-950 border-2 border-zinc-800 shadow-2xl">
+                <video id="liveVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
+                <!-- Subtle Corner Guides -->
+                <div class="pointer-events-none absolute inset-6">
+                    <div class="absolute top-0 left-0 w-7 h-7 border-t-4 border-l-4 border-amber-400/80 rounded-tl-xl"></div>
+                    <div class="absolute top-0 right-0 w-7 h-7 border-t-4 border-r-4 border-amber-400/80 rounded-tr-xl"></div>
+                    <div class="absolute bottom-0 left-0 w-7 h-7 border-b-4 border-l-4 border-amber-400/80 rounded-bl-xl"></div>
+                    <div class="absolute bottom-0 right-0 w-7 h-7 border-b-4 border-r-4 border-amber-400/80 rounded-br-xl"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Camera Bottom Controls -->
+        <div class="pb-8 pt-5 px-6 flex items-center justify-between bg-zinc-950/90 border-t border-zinc-800">
+            <button id="camGalleryBtn" type="button" class="w-12 h-12 rounded-2xl bg-zinc-900 border border-zinc-700 text-zinc-200 flex items-center justify-center active:scale-95 transition" aria-label="Pick from Gallery">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                    <circle cx="8.5" cy="8.5" r="1.5"/>
+                    <polyline points="21 15 16 10 5 21"/>
+                </svg>
+            </button>
+
+            <!-- Big Shutter Button -->
+            <button id="shutterBtn" type="button" class="w-20 h-20 rounded-full bg-white border-4 border-amber-400 shadow-2xl flex items-center justify-center active:scale-90 transition" aria-label="Capture 1:1 Photo">
+                <span class="w-14 h-14 rounded-full bg-white border-2 border-zinc-300"></span>
+            </button>
+
+            <button id="camSystemFallbackBtn" type="button" class="px-3 h-12 rounded-2xl bg-zinc-900 border border-zinc-700 text-zinc-300 text-[11px] font-bold flex items-center justify-center active:scale-95 transition">
+                Sys Cam
+            </button>
+        </div>
+    </div>
+
+    <!-- ========================================= -->
+    <!-- SETTINGS MODAL                            -->
+    <!-- ========================================= -->
+    <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="w-full max-w-md bg-zinc-900 border border-zinc-700 rounded-t-3xl sm:rounded-3xl p-5 flex flex-col gap-4 max-h-[90vh] overflow-y-auto shadow-2xl">
+            <div class="flex items-center justify-between">
+                <h2 class="text-lg font-extrabold text-white">TagSnap Settings</h2>
+                <button id="closeSettingsBtn" type="button" class="p-2 bg-zinc-800 hover:bg-zinc-700 rounded-full text-zinc-300" aria-label="Close Settings">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">
+                        <line x1="18" y1="6" x2="6" y2="18"/>
+                        <line x1="6" y1="6" x2="18" y2="18"/>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Auto-Open Camera Toggle -->
+            <div class="flex items-center justify-between bg-zinc-950 border border-zinc-800 rounded-2xl p-3.5 gap-3">
+                <div>
+                    <p class="text-sm font-bold text-white">Auto-Open Camera After Save</p>
+                    <p class="text-[11px] text-zinc-400 mt-0.5">Immediately reopen 1:1 camera after saving.</p>
+                </div>
+                <button id="settingsAutoOpenToggle" type="button" role="switch" aria-checked="true" class="relative w-12 h-7 rounded-full bg-emerald-500 transition shrink-0">
+                    <span id="settingsAutoOpenKnob" class="absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow transition-transform translate-x-5"></span>
+                </button>
+            </div>
+
+            <!-- Default Flash / Torch ON Toggle -->
+            <div class="flex items-center justify-between bg-zinc-950 border border-zinc-800 rounded-2xl p-3.5 gap-3">
+                <div>
+                    <p class="text-sm font-bold text-white">Default Flash / Torch ON</p>
+                    <p class="text-[11px] text-zinc-400 mt-0.5">Automatically turn on torch when camera opens.</p>
+                </div>
+                <button id="settingsTorchToggle" type="button" role="switch" aria-checked="true" class="relative w-12 h-7 rounded-full bg-emerald-500 transition shrink-0">
+                    <span id="settingsTorchKnob" class="absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow transition-transform translate-x-5"></span>
+                </button>
+            </div>
+
+            <!-- Stamp Corner Selector -->
+            <div>
+                <span class="text-xs font-bold uppercase tracking-wider text-zinc-400 block mb-2">Stamp Corner</span>
+                <div class="grid grid-cols-4 gap-2">
+                    <button type="button" data-corner="TL" class="corner-pill py-2.5 rounded-xl border-2 border-zinc-700 bg-zinc-950 text-zinc-300 font-mono font-extrabold text-xs">TL</button>
+                    <button type="button" data-corner="TR" class="corner-pill py-2.5 rounded-xl border-2 border-amber-400 bg-amber-400 text-black font-mono font-extrabold text-xs">TR</button>
+                    <button type="button" data-corner="BL" class="corner-pill py-2.5 rounded-xl border-2 border-zinc-700 bg-zinc-950 text-zinc-300 font-mono font-extrabold text-xs">BL</button>
+                    <button type="button" data-corner="BR" class="corner-pill py-2.5 rounded-xl border-2 border-zinc-700 bg-zinc-950 text-zinc-300 font-mono font-extrabold text-xs">BR</button>
+                </div>
+            </div>
+
+            <!-- High-Contrast Color Theme Selector -->
+            <div>
+                <span class="text-xs font-bold uppercase tracking-wider text-zinc-400 block mb-2">Stamp Color Theme</span>
+                <div class="grid grid-cols-3 gap-2">
+                    <button type="button" data-theme="YELLOW" class="theme-pill p-2.5 rounded-xl border-2 border-amber-400 bg-[#FFD600] text-black font-extrabold text-xs text-center">Yellow/Black</button>
+                    <button type="button" data-theme="WHITE" class="theme-pill p-2.5 rounded-xl border-2 border-zinc-700 bg-white text-black font-extrabold text-xs text-center">White/Black</button>
+                    <button type="button" data-theme="BLACK" class="theme-pill p-2.5 rounded-xl border-2 border-zinc-700 bg-black text-[#FFD600] font-extrabold text-xs text-center">Black/Yellow</button>
+                </div>
+            </div>
+
+            <!-- Manage Custom Tag Types -->
+            <div class="flex flex-col gap-2">
+                <span class="text-xs font-bold uppercase tracking-wider text-zinc-400">Manage Tag Types</span>
+                <div class="flex gap-2">
+                    <input type="text" id="newTagTypeInput" placeholder="e.g. 10x20 or -50" maxlength="16" class="flex-1 bg-zinc-950 border border-zinc-700 focus:border-amber-400 focus:outline-none rounded-xl px-3.5 py-2.5 text-sm font-mono font-bold text-white placeholder-zinc-600">
+                    <button id="addTagTypeBtn" type="button" class="px-4 py-2.5 bg-amber-400 hover:bg-amber-300 text-black font-extrabold text-sm rounded-xl transition active:scale-95">Add</button>
+                </div>
+                <div id="settingsTagTypeList" class="flex flex-col gap-2 mt-1">
+                    <!-- Populated via JS -->
+                </div>
+            </div>
+
+            <!-- Reset Today's Counter -->
+            <button id="resetCounterBtn" type="button" class="w-full py-3 bg-red-950/60 hover:bg-red-900/60 border border-red-700/70 text-red-300 rounded-2xl font-bold text-sm transition active:scale-95">
+                Reset Today's Counter
+            </button>
+
+            <button id="doneSettingsBtn" type="button" class="w-full py-3.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-white rounded-2xl font-bold text-sm transition">
+                Done
+            </button>
+        </div>
+    </div>
+
+    <!-- ========================================= -->
+    <!-- ABOUT / DEVELOPER CREDITS MODAL           -->
+    <!-- ========================================= -->
+    <div id="infoModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-sm bg-zinc-900 border border-zinc-700 rounded-3xl p-6 flex flex-col gap-5 shadow-2xl relative">
+            <!-- Close Button (X) -->
+            <button id="closeInfoBtn" type="button" class="absolute top-4 right-4 p-2 bg-zinc-800 hover:bg-zinc-700 rounded-full text-zinc-300 transition active:scale-95" aria-label="Close About">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">
+                    <line x1="18" y1="6" x2="6" y2="18"/>
+                    <line x1="6" y1="6" x2="18" y2="18"/>
+                </svg>
+            </button>
+
+            <!-- App Identity Header -->
+            <div class="flex flex-col items-center text-center gap-2.5 pt-2">
+                <div class="w-14 h-14 rounded-2xl bg-amber-400 flex items-center justify-center shadow-lg shadow-amber-900/30">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" class="w-7 h-7 text-black">
+                        <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+                        <circle cx="12" cy="13" r="3"/>
+                    </svg>
+                </div>
+                <div>
+                    <h2 class="text-xl font-extrabold tracking-tight text-white">TagSnap <span class="text-amber-400">QC</span></h2>
+                    <span class="inline-block mt-1 px-3 py-0.5 rounded-full bg-zinc-800 border border-zinc-700 text-[11px] font-bold text-amber-400">
+                        v1.0 • Lab Utility
+                    </span>
+                </div>
+                <p class="text-xs text-zinc-400 leading-relaxed max-w-[260px] mt-1">
+                    Fast 1:1 lab tag photo stamping with built-in numeric keypad and instant auto-save.
+                </p>
+            </div>
+
+            <!-- Developer Credits Card -->
+            <div class="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 text-center flex flex-col gap-1">
+                <span class="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Developed by</span>
+                <p class="text-base font-extrabold text-white tracking-tight">Osanda Chamkiara</p>
+                <p class="text-[11px] text-zinc-400 font-medium">Creator &amp; Developer • 2026</p>
+            </div>
+
+            <!-- Interactive Contact Links -->
+            <div class="flex flex-col gap-2.5">
+                <button id="aboutWhatsappBtn" type="button" class="w-full flex items-center gap-3 bg-zinc-950 hover:bg-emerald-950/40 border border-zinc-800 hover:border-emerald-500/60 rounded-2xl px-4 py-3 text-left transition active:scale-[0.98]">
+                    <div class="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
+                        <!-- Inline SVG WhatsApp Icon -->
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5 text-emerald-400">
+                            <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.82 9.82 0 0 0 12.04 2zm0 1.67c2.2 0 4.26.86 5.82 2.42a8.22 8.22 0 0 1 2.41 5.83c0 4.54-3.7 8.23-8.24 8.23-1.48 0-2.93-.39-4.19-1.15l-.3-.17-3.12.82.83-3.04-.2-.32a8.18 8.18 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.25-8.24zm-3.53 4.35c-.19 0-.5.07-.76.35-.26.29-1 .98-1 2.39 0 1.41 1.03 2.77 1.17 2.96.14.19 2.02 3.09 4.9 4.33.68.3 1.22.47 1.63.61.69.22 1.31.19 1.81.11.55-.08 1.7-.7 1.94-1.37.24-.67.24-1.25.17-1.37-.07-.12-.26-.19-.55-.33-.29-.14-1.7-.84-1.96-.94-.26-.1-.45-.14-.64.14-.19.29-.74.94-.91 1.13-.17.19-.34.21-.62.07-.29-.14-1.21-.45-2.31-1.43-.85-.76-1.43-1.7-1.6-1.99-.17-.29-.02-.44.13-.58.13-.13.29-.34.43-.5.14-.17.19-.29.29-.48.1-.19.05-.36-.02-.5-.07-.14-.64-1.55-.88-2.12-.23-.55-.47-.48-.64-.49z"/>
+                        </svg>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <span class="block text-[10px] font-bold uppercase tracking-wider text-zinc-500">WhatsApp</span>
+                        <span class="block text-sm font-bold text-white font-mono truncate">+94 78 803 4000</span>
+                    </div>
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-zinc-500 shrink-0">
+                        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+                        <polyline points="15 3 21 3 21 9"/>
+                        <line x1="10" y1="14" x2="21" y2="3"/>
+                    </svg>
+                </button>
+
+                <button id="aboutGithubBtn" type="button" class="w-full flex items-center gap-3 bg-zinc-950 hover:bg-zinc-800/80 border border-zinc-800 hover:border-zinc-600 rounded-2xl px-4 py-3 text-left transition active:scale-[0.98]">
+                    <div class="w-9 h-9 rounded-xl bg-zinc-800 border border-zinc-700 flex items-center justify-center shrink-0">
+                        <!-- Inline SVG GitHub Icon -->
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5 text-white">
+                            <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0 0 22 12.017C22 6.484 17.522 2 12 2z"/>
+                        </svg>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <span class="block text-[10px] font-bold uppercase tracking-wider text-zinc-500">GitHub</span>
+                        <span class="block text-sm font-bold text-white truncate">github.com/Osadachami123</span>
+                    </div>
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-zinc-500 shrink-0">
+                        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+                        <polyline points="15 3 21 3 21 9"/>
+                        <line x1="10" y1="14" x2="21" y2="3"/>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Clean Footer Line -->
+            <p class="text-center text-[11px] text-zinc-500 font-medium">
+                Built for rapid quality control workflows.
+            </p>
+        </div>
+    </div>
+
+    <!-- Non-Blocking Toast Notification -->
+    <div id="toastMsg" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-[60] bg-zinc-900/95 backdrop-blur border border-emerald-400/70 text-white text-xs font-bold px-4 py-2.5 rounded-full shadow-2xl whitespace-nowrap max-w-[90vw] truncate">
+        Saved!
+    </div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            // --- Storage Keys & Defaults ---
+            const KEYS = {
+                TYPES: 'tagsnap_qc_types_v4',
+                ACTIVE_TYPE: 'tagsnap_qc_active_type_v4',
+                THEME: 'tagsnap_qc_theme_v4',
+                CORNER: 'tagsnap_qc_corner_v4',
+                AUTO_OPEN: 'tagsnap_qc_auto_open_v4',
+                TORCH: 'tagsnap_qc_torch_v4',
+                COUNT: 'tagsnap_qc_count_v4',
+                COUNT_DATE: 'tagsnap_qc_count_date_v4'
+            };
+            const DEFAULT_TYPES = ['6×12', '12×30', '-30', 'None'];
+            const MAX_OUTPUT_SIZE = 1440;
+
+            // --- App State ---
+            let tagTypes = loadTagTypes();
+            let activeTagType = localStorage.getItem(KEYS.ACTIVE_TYPE) || tagTypes[0];
+            if (!tagTypes.includes(activeTagType)) activeTagType = tagTypes[0];
+
+            let stampTheme = localStorage.getItem(KEYS.THEME) || 'YELLOW';
+            let stampCorner = localStorage.getItem(KEYS.CORNER) || 'TR';
+            let autoOpenCamera = localStorage.getItem(KEYS.AUTO_OPEN) !== 'false';
+            let torchEnabled = localStorage.getItem(KEYS.TORCH) !== 'false';
+
+            let todayCounter = loadTodayCounter();
+            let currentCroppedImage = null;
+            let currentTagNumber = '';
+            let currentStatus = 'NONE';
+            let liveStream = null;
+            let isTorchOn = false;
+            let recentCaptures = [];
+            let toastTimer = null;
+
+            // --- DOM References ---
+            const els = {
+                stampCanvas: document.getElementById('stampCanvas'),
+                cameraInput: document.getElementById('cameraInput'),
+                galleryInput: document.getElementById('galleryInput'),
+
+                screenHome: document.getElementById('screenHome'),
+                screenKeypad: document.getElementById('screenKeypad'),
+
+                todayCount: document.getElementById('todayCount'),
+                openInfoBtn: document.getElementById('openInfoBtn'),
+                infoModal: document.getElementById('infoModal'),
+                closeInfoBtn: document.getElementById('closeInfoBtn'),
+                aboutWhatsappBtn: document.getElementById('aboutWhatsappBtn'),
+                aboutGithubBtn: document.getElementById('aboutGithubBtn'),
+                openSettingsBtn: document.getElementById('openSettingsBtn'),
+                manageTypesInlineBtn: document.getElementById('manageTypesInlineBtn'),
+                homeTagTypePills: document.getElementById('homeTagTypePills'),
+                homeAutoOpenToggle: document.getElementById('homeAutoOpenToggle'),
+                homeAutoOpenKnob: document.getElementById('homeAutoOpenKnob'),
+                heroActiveType: document.getElementById('heroActiveType'),
+                heroThemeLabel: document.getElementById('heroThemeLabel'),
+                heroCornerLabel: document.getElementById('heroCornerLabel'),
+
+                takePhotoBtn: document.getElementById('takePhotoBtn'),
+                pickGalleryBtn: document.getElementById('pickGalleryBtn'),
+                recentStripWrap: document.getElementById('recentStripWrap'),
+                recentStrip: document.getElementById('recentStrip'),
+
+                retakeBtn: document.getElementById('retakeBtn'),
+                keypadTypeBadge: document.getElementById('keypadTypeBadge'),
+                keypadPreviewImg: document.getElementById('keypadPreviewImg'),
+                liveStampOverlay: document.getElementById('liveStampOverlay'),
+                liveStampBadge: document.getElementById('liveStampBadge'),
+                liveStatusBadge: document.getElementById('liveStatusBadge'),
+                tagNumberDisplay: document.getElementById('tagNumberDisplay'),
+                clearKeyBtn: document.getElementById('clearKeyBtn'),
+                backspaceKeyBtn: document.getElementById('backspaceKeyBtn'),
+                okSaveNextBtn: document.getElementById('okSaveNextBtn'),
+
+                cameraModal: document.getElementById('cameraModal'),
+                liveVideo: document.getElementById('liveVideo'),
+                cameraTypeBadge: document.getElementById('cameraTypeBadge'),
+                closeCameraModalBtn: document.getElementById('closeCameraModalBtn'),
+                torchToggleBtn: document.getElementById('torchToggleBtn'),
+                camGalleryBtn: document.getElementById('camGalleryBtn'),
+                shutterBtn: document.getElementById('shutterBtn'),
+                camSystemFallbackBtn: document.getElementById('camSystemFallbackBtn'),
+
+                settingsModal: document.getElementById('settingsModal'),
+                closeSettingsBtn: document.getElementById('closeSettingsBtn'),
+                doneSettingsBtn: document.getElementById('doneSettingsBtn'),
+                settingsAutoOpenToggle: document.getElementById('settingsAutoOpenToggle'),
+                settingsAutoOpenKnob: document.getElementById('settingsAutoOpenKnob'),
+                settingsTorchToggle: document.getElementById('settingsTorchToggle'),
+                settingsTorchKnob: document.getElementById('settingsTorchKnob'),
+                newTagTypeInput: document.getElementById('newTagTypeInput'),
+                addTagTypeBtn: document.getElementById('addTagTypeBtn'),
+                settingsTagTypeList: document.getElementById('settingsTagTypeList'),
+                resetCounterBtn: document.getElementById('resetCounterBtn'),
+
+                toastMsg: document.getElementById('toastMsg')
+            };
+
+            const ctx = els.stampCanvas ? els.stampCanvas.getContext('2d') : null;
+
+            // --- Storage Helpers ---
+            function loadTagTypes() {
+                try {
+                    const parsed = JSON.parse(localStorage.getItem(KEYS.TYPES));
+                    return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_TYPES.slice();
+                } catch {
+                    return DEFAULT_TYPES.slice();
+                }
+            }
+
+            function getTodayKey() {
+                const d = new Date();
+                return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            }
+
+            function loadTodayCounter() {
+                try {
+                    const savedDate = localStorage.getItem(KEYS.COUNT_DATE);
+                    if (savedDate !== getTodayKey()) {
+                        localStorage.setItem(KEYS.COUNT_DATE, getTodayKey());
+                        localStorage.setItem(KEYS.COUNT, '0');
+                        return 0;
+                    }
+                    const n = parseInt(localStorage.getItem(KEYS.COUNT) || '0', 10);
+                    return Number.isNaN(n) ? 0 : n;
+                } catch {
+                    return 0;
+                }
+            }
+
+            function persistSettings() {
+                try {
+                    localStorage.setItem(KEYS.TYPES, JSON.stringify(tagTypes));
+                    localStorage.setItem(KEYS.ACTIVE_TYPE, activeTagType);
+                    localStorage.setItem(KEYS.THEME, stampTheme);
+                    localStorage.setItem(KEYS.CORNER, stampCorner);
+                    localStorage.setItem(KEYS.AUTO_OPEN, String(autoOpenCamera));
+                    localStorage.setItem(KEYS.TORCH, String(torchEnabled));
+                    localStorage.setItem(KEYS.COUNT_DATE, getTodayKey());
+                    localStorage.setItem(KEYS.COUNT, String(todayCounter));
+                } catch {}
+            }
+
+            // --- General UI Helpers ---
+            function haptic(ms) {
+                if (navigator.vibrate) {
+                    try { navigator.vibrate(ms || 12); } catch {}
+                }
+            }
+
+            function showToast(message) {
+                if (!els.toastMsg) return;
+                els.toastMsg.textContent = message;
+                els.toastMsg.classList.remove('hidden', 'toast-animate');
+                void els.toastMsg.offsetWidth;
+                els.toastMsg.classList.add('toast-animate');
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => {
+                    els.toastMsg.classList.add('hidden');
+                }, 2400);
+            }
+
+            function showKeypadScreen(show) {
+                if (els.screenKeypad) {
+                    if (show) {
+                        els.screenKeypad.classList.remove('hidden');
+                    } else {
+                        els.screenKeypad.classList.add('hidden');
+                    }
+                }
+            }
+
+            function sanitizeFilename(tagType, tagNum) {
+                const safeNum = String(tagNum).replace(/[^a-zA-Z0-9_-]/g, '');
+                if (String(tagType).trim().toLowerCase() === 'none') {
+                    return `${safeNum}.jpg`;
+                }
+                const safeType = String(tagType)
+                    .replace(/×/g, 'x')
+                    .replace(/[^a-zA-Z0-9_-]/g, '_')
+                    .replace(/_+/g, '_')
+                    .replace(/^_|_$/g, '');
+                return `${safeType || 'TAG'}_${safeNum}.jpg`;
+            }
+
+            function formatStampText(tagType, tagNum) {
+                const value = tagNum.length > 0 ? tagNum : '____';
+                if (String(tagType).trim().toLowerCase() === 'none') {
+                    return `[${value}]`;
+                }
+                return `${tagType} [${value}]`;
+            }
+
+            function triggerDownload(dataUrl, filename) {
+                const a = document.createElement('a');
+                a.href = dataUrl;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+            }
+
+            function getThemeColors() {
+                if (stampTheme === 'WHITE') {
+                    return { bg: '#FFFFFF', text: '#000000', border: '#000000', label: 'White / Black' };
+                }
+                if (stampTheme === 'BLACK') {
+                    return { bg: '#000000', text: '#FFD600', border: '#FFD600', label: 'Black / Yellow' };
+                }
+                return { bg: '#FFD600', text: '#000000', border: '#000000', label: 'Yellow / Black' };
+            }
+
+            function drawRoundedRect(context, x, y, w, h, r) {
+                const radius = Math.min(r, w / 2, h / 2);
+                context.beginPath();
+                context.moveTo(x + radius, y);
+                context.arcTo(x + w, y, x + w, y + h, radius);
+                context.arcTo(x + w, y + h, x, y + h, radius);
+                context.arcTo(x, y + h, x, y, radius);
+                context.arcTo(x, y, x + w, y, radius);
+                context.closePath();
+            }
+
+            function applyToggleUI(btn, knob, isOn) {
+                if (!btn || !knob) return;
+                btn.setAttribute('aria-checked', String(isOn));
+                if (isOn) {
+                    btn.classList.add('bg-emerald-500');
+                    btn.classList.remove('bg-zinc-700');
+                    knob.classList.add('translate-x-5');
+                } else {
+                    btn.classList.remove('bg-emerald-500');
+                    btn.classList.add('bg-zinc-700');
+                    knob.classList.remove('translate-x-5');
+                }
+            }
+
+            // --- Render All UI ---
+            function renderUI() {
+                if (!tagTypes.includes(activeTagType)) activeTagType = tagTypes[0] || 'TAG';
+
+                if (els.todayCount) els.todayCount.textContent = String(todayCounter);
+                if (els.heroActiveType) els.heroActiveType.textContent = activeTagType;
+                if (els.cameraTypeBadge) els.cameraTypeBadge.textContent = activeTagType;
+                if (els.keypadTypeBadge) els.keypadTypeBadge.textContent = activeTagType;
+                if (els.heroCornerLabel) els.heroCornerLabel.textContent = stampCorner;
+                if (els.heroThemeLabel) els.heroThemeLabel.textContent = getThemeColors().label;
+
+                applyToggleUI(els.homeAutoOpenToggle, els.homeAutoOpenKnob, autoOpenCamera);
+                applyToggleUI(els.settingsAutoOpenToggle, els.settingsAutoOpenKnob, autoOpenCamera);
+                applyToggleUI(els.settingsTorchToggle, els.settingsTorchKnob, torchEnabled);
+
+                // Home Tag Type Pills
+                if (els.homeTagTypePills) {
+                    els.homeTagTypePills.innerHTML = '';
+                    tagTypes.forEach((type) => {
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        const isActive = type === activeTagType;
+                        btn.className = isActive
+                            ? 'shrink-0 px-4 py-2.5 rounded-xl border-2 font-mono font-extrabold text-sm transition active:scale-95 bg-amber-400 text-black border-amber-300 shadow-lg shadow-amber-900/20'
+                            : 'shrink-0 px-4 py-2.5 rounded-xl border-2 font-mono font-extrabold text-sm transition active:scale-95 bg-zinc-950 text-zinc-200 border-zinc-700 hover:border-zinc-500';
+                        btn.textContent = type;
+                        btn.addEventListener('click', () => {
+                            haptic(10);
+                            activeTagType = type;
+                            persistSettings();
+                            renderUI();
+                        });
+                        els.homeTagTypePills.appendChild(btn);
+                    });
+                }
+
+                // Settings Corner Pills
+                document.querySelectorAll('.corner-pill').forEach((pill) => {
+                    const isSelected = pill.getAttribute('data-corner') === stampCorner;
+                    pill.className = isSelected
+                        ? 'corner-pill py-2.5 rounded-xl border-2 border-amber-400 bg-amber-400 text-black font-mono font-extrabold text-xs'
+                        : 'corner-pill py-2.5 rounded-xl border-2 border-zinc-700 bg-zinc-950 text-zinc-300 font-mono font-extrabold text-xs';
+                });
+
+                // Settings Theme Pills
+                document.querySelectorAll('.theme-pill').forEach((pill) => {
+                    const isSelected = pill.getAttribute('data-theme') === stampTheme;
+                    if (isSelected) {
+                        pill.classList.add('border-amber-400', 'ring-2', 'ring-amber-400/50');
+                        pill.classList.remove('border-zinc-700');
+                    } else {
+                        pill.classList.remove('border-amber-400', 'ring-2', 'ring-amber-400/50');
+                        pill.classList.add('border-zinc-700');
+                    }
+                });
+
+                // Settings Tag Types List
+                if (els.settingsTagTypeList) {
+                    els.settingsTagTypeList.innerHTML = '';
+                    tagTypes.forEach((type, idx) => {
+                        const row = document.createElement('div');
+                        row.className = 'flex items-center justify-between bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2.5';
+
+                        const label = document.createElement('span');
+                        label.className = 'font-mono font-bold text-sm text-white';
+                        label.textContent = type;
+
+                        const delBtn = document.createElement('button');
+                        delBtn.type = 'button';
+                        delBtn.className = `px-2.5 py-1 text-xs font-bold rounded-lg transition ${tagTypes.length <= 1 ? 'text-zinc-600 cursor-not-allowed' : 'text-red-400 hover:bg-red-950/60'}`;
+                        delBtn.textContent = 'Delete';
+                        delBtn.disabled = tagTypes.length <= 1;
+                        delBtn.addEventListener('click', () => {
+                            if (tagTypes.length <= 1) return;
+                            haptic(15);
+                            const removed = tagTypes.splice(idx, 1)[0];
+                            if (activeTagType === removed) activeTagType = tagTypes[0];
+                            persistSettings();
+                            renderUI();
+                            showToast(`Removed ${removed}`);
+                        });
+
+                        row.appendChild(label);
+                        row.appendChild(delBtn);
+                        els.settingsTagTypeList.appendChild(row);
+                    });
+                }
+
+                updateLiveStampPreview();
+            }
+
+            // --- Recent Captures Strip ---
+            function renderRecentStrip() {
+                if (!els.recentStripWrap || !els.recentStrip) return;
+                if (recentCaptures.length === 0) {
+                    els.recentStripWrap.classList.add('hidden');
+                    els.recentStripWrap.classList.remove('flex');
+                    els.recentStrip.innerHTML = '';
+                    return;
+                }
+                els.recentStripWrap.classList.remove('hidden');
+                els.recentStripWrap.classList.add('flex');
+                els.recentStrip.innerHTML = '';
+
+                recentCaptures.forEach((item) => {
+                    const card = document.createElement('button');
+                    card.type = 'button';
+                    card.className = 'shrink-0 w-16 flex flex-col gap-1 text-left active:scale-95 transition';
+                    card.addEventListener('click', () => {
+                        triggerDownload(item.dataUrl, item.filename);
+                        showToast(`Re-downloaded ${item.filename}`);
+                    });
+
+                    const img = document.createElement('img');
+                    img.src = item.dataUrl;
+                    img.alt = item.filename;
+                    img.className = 'w-16 h-16 object-cover rounded-xl border border-zinc-700 bg-zinc-900';
+
+                    const name = document.createElement('span');
+                    name.className = 'font-mono text-[10px] font-bold text-zinc-300 truncate w-full';
+                    name.textContent = item.filename;
+
+                    card.appendChild(img);
+                    card.appendChild(name);
+                    els.recentStrip.appendChild(card);
+                });
+            }
+
+            // --- Live Stamp Preview on Keypad Screen ---
+            function updateLiveStampPreview() {
+                const displayText = formatStampText(activeTagType, currentTagNumber);
+
+                if (els.tagNumberDisplay) {
+                    els.tagNumberDisplay.textContent = displayText;
+                }
+                if (els.okSaveNextBtn) {
+                    els.okSaveNextBtn.disabled = currentTagNumber.length === 0;
+                }
+
+                // Corner Positioning
+                if (els.liveStampOverlay) {
+                    els.liveStampOverlay.className = 'pointer-events-none absolute flex flex-col gap-1 max-w-[90%]';
+                    const isRight = stampCorner === 'TR' || stampCorner === 'BR';
+                    const isBottom = stampCorner === 'BL' || stampCorner === 'BR';
+                    els.liveStampOverlay.classList.add(
+                        isBottom ? 'bottom-2' : 'top-2',
+                        isRight ? 'right-2' : 'left-2',
+                        isRight ? 'items-end' : 'items-start'
+                    );
+                }
+
+                // Theme Colors
+                if (els.liveStampBadge) {
+                    const colors = getThemeColors();
+                    els.liveStampBadge.textContent = displayText;
+                    els.liveStampBadge.style.backgroundColor = colors.bg;
+                    els.liveStampBadge.style.color = colors.text;
+                    els.liveStampBadge.style.borderColor = colors.border;
+                }
+
+                // Status Badge
+                if (els.liveStatusBadge) {
+                    if (currentStatus === 'NONE') {
+                        els.liveStatusBadge.classList.add('hidden');
+                    } else {
+                        els.liveStatusBadge.classList.remove('hidden');
+                        els.liveStatusBadge.textContent = currentStatus;
+                        els.liveStatusBadge.style.backgroundColor = currentStatus === 'PASS' ? '#10b981' : '#ef4444';
+                    }
+                }
+            }
+
+            // --- Torch / Flash Control ---
+            function updateTorchButtonUI() {
+                if (!els.torchToggleBtn) return;
+                if (isTorchOn) {
+                    els.torchToggleBtn.className = 'w-10 h-10 rounded-full bg-amber-400 border border-amber-200 text-black flex items-center justify-center shadow-lg shadow-amber-400/50 active:scale-95 transition';
+                } else {
+                    els.torchToggleBtn.className = 'w-10 h-10 rounded-full bg-zinc-900 border border-zinc-700 text-zinc-200 flex items-center justify-center active:scale-95 transition';
+                }
+            }
+
+            async function setTorch(enable, silent) {
+                if (!liveStream) {
+                    isTorchOn = false;
+                    updateTorchButtonUI();
+                    return false;
+                }
+                const track = liveStream.getVideoTracks()[0];
+                if (!track || typeof track.applyConstraints !== 'function') {
+                    if (enable && !silent) showToast('Flash not supported on this device/browser');
+                    isTorchOn = false;
+                    updateTorchButtonUI();
+                    return false;
+                }
+                try {
+                    await track.applyConstraints({ advanced: [{ torch: Boolean(enable) }] });
+                    isTorchOn = Boolean(enable);
+                    updateTorchButtonUI();
+                    return true;
+                } catch {
+                    if (enable && !silent) showToast('Flash not supported on this device/browser');
+                    isTorchOn = false;
+                    updateTorchButtonUI();
+                    return false;
+                }
+            }
+
+            // --- Live 1:1 Camera Overlay ---
+            async function openLiveCamera() {
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    showToast('Opening system camera');
+                    if (els.cameraInput) els.cameraInput.click();
+                    return;
+                }
+                try {
+                    if (!liveStream) {
+                        liveStream = await navigator.mediaDevices.getUserMedia({
+                            video: {
+                                facingMode: { ideal: 'environment' },
+                                width: { ideal: 1440 },
+                                height: { ideal: 1440 }
+                            },
+                            audio: false
+                        });
+                    }
+                    if (els.liveVideo) els.liveVideo.srcObject = liveStream;
+                    if (els.cameraTypeBadge) els.cameraTypeBadge.textContent = activeTagType;
+                    if (els.cameraModal) els.cameraModal.classList.remove('hidden');
+
+                    if (torchEnabled) {
+                        await setTorch(true, true);
+                    } else {
+                        isTorchOn = false;
+                        updateTorchButtonUI();
+                    }
+                } catch {
+                    showToast('Camera unavailable — opening system camera');
+                    if (els.cameraInput) els.cameraInput.click();
+                }
+            }
+
+            function closeLiveCamera(stopTracks) {
+                if (isTorchOn) {
+                    setTorch(false, true);
+                }
+                if (els.cameraModal) els.cameraModal.classList.add('hidden');
+                if (stopTracks && liveStream) {
+                    liveStream.getTracks().forEach((t) => t.stop());
+                    liveStream = null;
+                    if (els.liveVideo) els.liveVideo.srcObject = null;
+                }
+            }
+
+            // --- 1:1 Center-Crop Helper ---
+            function cropSourceToSquareDataUrl(source, srcW, srcH) {
+                const side = Math.min(srcW, srcH);
+                const sx = Math.round((srcW - side) / 2);
+                const sy = Math.round((srcH - side) / 2);
+                const outSize = Math.min(MAX_OUTPUT_SIZE, side);
+
+                const tempCanvas = document.createElement('canvas');
+                tempCanvas.width = outSize;
+                tempCanvas.height = outSize;
+                const tCtx = tempCanvas.getContext('2d');
+                tCtx.drawImage(source, sx, sy, side, side, 0, 0, outSize, outSize);
+                return tempCanvas.toDataURL('image/jpeg', 0.94);
+            }
+
+            function openKeypadWithSquareImage(dataUrl) {
+                const img = new Image();
+                img.onload = () => {
+                    currentCroppedImage = img;
+                    if (els.keypadPreviewImg) els.keypadPreviewImg.src = dataUrl;
+                    currentTagNumber = '';
+                    updateLiveStampPreview();
+                    showKeypadScreen(true);
+                };
+                img.src = dataUrl;
+            }
+
+            function handleFileInputChange(event) {
+                const file = event.target.files && event.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const w = img.naturalWidth || img.width;
+                        const h = img.naturalHeight || img.height;
+                        const squareDataUrl = cropSourceToSquareDataUrl(img, w, h);
+                        openKeypadWithSquareImage(squareDataUrl);
+                    };
+                    img.src = ev.target.result;
+                };
+                reader.readAsDataURL(file);
+                event.target.value = '';
+            }
+
+            // --- Stamp, Auto-Download & Rapid-Fire Next ---
+            function stampSaveAndNext() {
+                if (!currentCroppedImage || !currentTagNumber || !ctx || !els.stampCanvas) return;
+
+                const size = currentCroppedImage.naturalWidth || currentCroppedImage.width || 1080;
+                els.stampCanvas.width = size;
+                els.stampCanvas.height = size;
+                ctx.drawImage(currentCroppedImage, 0, 0, size, size);
+
+                const colors = getThemeColors();
+                const fontSize = Math.max(48, Math.round(size * 0.088));
+                const statusFontSize = Math.round(fontSize * 0.5);
+                const padX = Math.round(fontSize * 0.5);
+                const padY = Math.round(fontSize * 0.3);
+                const borderWidth = Math.max(4, Math.round(fontSize * 0.085));
+                const margin = Math.round(size * 0.035);
+                const radius = Math.round(fontSize * 0.24);
+
+                const tagText = formatStampText(activeTagType, currentTagNumber);
+                ctx.font = `800 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+                const textMetrics = ctx.measureText(tagText);
+
+                const boxW = Math.min(size - margin * 2, padX + textMetrics.width + padX);
+                const boxH = fontSize + padY * 2;
+
+                const hasStatus = currentStatus !== 'NONE';
+                const statusGap = Math.round(fontSize * 0.22);
+                let sBoxW = 0;
+                let sBoxH = 0;
+                if (hasStatus) {
+                    ctx.font = `800 ${statusFontSize}px Inter, system-ui, sans-serif`;
+                    sBoxW = ctx.measureText(currentStatus).width + Math.round(statusFontSize * 1.15);
+                    sBoxH = Math.round(statusFontSize * 1.55);
+                }
+
+                const isRight = stampCorner === 'TR' || stampCorner === 'BR';
+                const isBottom = stampCorner === 'BL' || stampCorner === 'BR';
+                const boxX = isRight ? size - boxW - margin : margin;
+                let boxY = isBottom ? size - boxH - margin : margin;
+                if (hasStatus && isBottom) {
+                    boxY = size - boxH - sBoxH - statusGap - margin;
+                }
+
+                // Draw High-Contrast Corner Stamp Box
+                ctx.save();
+                ctx.shadowColor = 'rgba(0,0,0,0.6)';
+                ctx.shadowBlur = Math.round(fontSize * 0.28);
+                ctx.shadowOffsetY = Math.round(fontSize * 0.1);
+                drawRoundedRect(ctx, boxX, boxY, boxW, boxH, radius);
+                ctx.fillStyle = colors.bg;
+                ctx.fill();
+                ctx.lineWidth = borderWidth;
+                ctx.strokeStyle = colors.border;
+                ctx.stroke();
+                ctx.restore();
+
+                ctx.font = `800 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+                ctx.fillStyle = colors.text;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(tagText, boxX + boxW / 2, boxY + boxH / 2 + Math.round(fontSize * 0.03), boxW - padX * 2);
+
+                // Draw Optional PASS / FAIL Badge
+                if (hasStatus) {
+                    const sBoxX = isRight ? (boxX + boxW - sBoxW) : boxX;
+                    const sBoxY = boxY + boxH + statusGap;
+
+                    ctx.save();
+                    ctx.shadowColor = 'rgba(0,0,0,0.5)';
+                    ctx.shadowBlur = Math.round(statusFontSize * 0.25);
+                    drawRoundedRect(ctx, sBoxX, sBoxY, sBoxW, sBoxH, Math.round(sBoxH * 0.3));
+                    ctx.fillStyle = currentStatus === 'PASS' ? '#10b981' : '#ef4444';
+                    ctx.fill();
+                    ctx.lineWidth = Math.max(2, Math.round(borderWidth * 0.55));
+                    ctx.strokeStyle = '#FFFFFF';
+                    ctx.stroke();
+                    ctx.restore();
+
+                    ctx.font = `800 ${statusFontSize}px Inter, system-ui, sans-serif`;
+                    ctx.fillStyle = '#FFFFFF';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(currentStatus, sBoxX + sBoxW / 2, sBoxY + sBoxH / 2 + Math.round(statusFontSize * 0.04));
+                }
+
+                // Auto-download JPEG with clean filename
+                const filename = sanitizeFilename(activeTagType, currentTagNumber);
+                const finalDataUrl = els.stampCanvas.toDataURL('image/jpeg', 0.92);
+                triggerDownload(finalDataUrl, filename);
+
+                // Increment Today's Counter & update Recent Captures strip
+                todayCounter += 1;
+                persistSettings();
+                if (els.todayCount) els.todayCount.textContent = String(todayCounter);
+
+                recentCaptures.unshift({ filename, dataUrl: finalDataUrl });
+                if (recentCaptures.length > 15) recentCaptures.pop();
+                renderRecentStrip();
+
+                showToast(`Saved ${filename}`);
+
+                // Reset & proceed
+                currentTagNumber = '';
+                updateLiveStampPreview();
+                showKeypadScreen(false);
+
+                if (autoOpenCamera) {
+                    openLiveCamera();
+                }
+            }
+
+            // --- Wire Event Listeners ---
+            function toggleAutoOpen() {
+                haptic(12);
+                autoOpenCamera = !autoOpenCamera;
+                persistSettings();
+                renderUI();
+            }
+
+            function toggleDefaultTorch() {
+                haptic(12);
+                torchEnabled = !torchEnabled;
+                persistSettings();
+                renderUI();
+            }
+
+            if (els.homeAutoOpenToggle) els.homeAutoOpenToggle.addEventListener('click', toggleAutoOpen);
+            if (els.settingsAutoOpenToggle) els.settingsAutoOpenToggle.addEventListener('click', toggleAutoOpen);
+            if (els.settingsTorchToggle) els.settingsTorchToggle.addEventListener('click', toggleDefaultTorch);
+
+            if (els.takePhotoBtn) {
+                els.takePhotoBtn.addEventListener('click', () => {
+                    haptic(15);
+                    openLiveCamera();
+                });
+            }
+
+            if (els.pickGalleryBtn) {
+                els.pickGalleryBtn.addEventListener('click', () => {
+                    haptic(10);
+                    if (els.galleryInput) els.galleryInput.click();
+                });
+            }
+
+            if (els.cameraInput) els.cameraInput.addEventListener('change', handleFileInputChange);
+            if (els.galleryInput) els.galleryInput.addEventListener('change', handleFileInputChange);
+
+            // Camera Overlay Listeners
+            if (els.closeCameraModalBtn) {
+                els.closeCameraModalBtn.addEventListener('click', () => {
+                    haptic(10);
+                    closeLiveCamera(true);
+                });
+            }
+
+            if (els.torchToggleBtn) {
+                els.torchToggleBtn.addEventListener('click', () => {
+                    haptic(12);
+                    const targetState = !isTorchOn;
+                    torchEnabled = targetState;
+                    persistSettings();
+                    renderUI();
+                    setTorch(targetState, false);
+                });
+            }
+
+            if (els.camGalleryBtn) {
+                els.camGalleryBtn.addEventListener('click', () => {
+                    haptic(10);
+                    closeLiveCamera(false);
+                    if (els.galleryInput) els.galleryInput.click();
+                });
+            }
+
+            if (els.camSystemFallbackBtn) {
+                els.camSystemFallbackBtn.addEventListener('click', () => {
+                    haptic(10);
+                    closeLiveCamera(true);
+                    if (els.cameraInput) els.cameraInput.click();
+                });
+            }
+
+            if (els.shutterBtn) {
+                els.shutterBtn.addEventListener('click', () => {
+                    haptic(25);
+                    if (!els.liveVideo) return;
+                    const vw = els.liveVideo.videoWidth;
+                    const vh = els.liveVideo.videoHeight;
+                    if (!vw || !vh) return;
+                    const squareDataUrl = cropSourceToSquareDataUrl(els.liveVideo, vw, vh);
+                    closeLiveCamera(!autoOpenCamera);
+                    openKeypadWithSquareImage(squareDataUrl);
+                });
+            }
+
+            // Keypad Screen Listeners
+            if (els.retakeBtn) {
+                els.retakeBtn.addEventListener('click', () => {
+                    haptic(10);
+                    currentTagNumber = '';
+                    updateLiveStampPreview();
+                    showKeypadScreen(false);
+                    if (autoOpenCamera) {
+                        openLiveCamera();
+                    }
+                });
+            }
+
+            document.querySelectorAll('.num-key').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    if (currentTagNumber.length >= 12) return;
+                    haptic(10);
+                    currentTagNumber += btn.getAttribute('data-key') || '';
+                    updateLiveStampPreview();
+                });
+            });
+
+            if (els.clearKeyBtn) {
+                els.clearKeyBtn.addEventListener('click', () => {
+                    haptic(15);
+                    currentTagNumber = '';
+                    updateLiveStampPreview();
+                });
+            }
+
+            if (els.backspaceKeyBtn) {
+                els.backspaceKeyBtn.addEventListener('click', () => {
+                    haptic(10);
+                    currentTagNumber = currentTagNumber.slice(0, -1);
+                    updateLiveStampPreview();
+                });
+            }
+
+            if (els.okSaveNextBtn) {
+                els.okSaveNextBtn.addEventListener('click', () => {
+                    haptic(25);
+                    stampSaveAndNext();
+                });
+            }
+
+            // Status Pills
+            document.querySelectorAll('.status-pill').forEach((pill) => {
+                pill.addEventListener('click', () => {
+                    haptic(10);
+                    currentStatus = pill.getAttribute('data-status') || 'NONE';
+                    document.querySelectorAll('.status-pill').forEach((p) => {
+                        p.classList.remove('bg-zinc-700', 'border-zinc-500', 'bg-emerald-600', 'border-emerald-400', 'bg-red-600', 'border-red-400', 'text-white');
+                        p.classList.add('bg-zinc-950', 'border-zinc-700');
+                    });
+                    pill.classList.remove('bg-zinc-950', 'border-zinc-700');
+                    if (currentStatus === 'PASS') {
+                        pill.classList.add('bg-emerald-600', 'border-emerald-400', 'text-white');
+                    } else if (currentStatus === 'FAIL') {
+                        pill.classList.add('bg-red-600', 'border-red-400', 'text-white');
+                    } else {
+                        pill.classList.add('bg-zinc-700', 'border-zinc-500', 'text-white');
+                    }
+                    updateLiveStampPreview();
+                });
+            });
+
+            // Settings Modal Listeners
+            function openSettings() {
+                haptic(10);
+                renderUI();
+                if (els.settingsModal) els.settingsModal.classList.remove('hidden');
+            }
+
+            function closeSettings() {
+                haptic(10);
+                if (els.settingsModal) els.settingsModal.classList.add('hidden');
+            }
+
+            if (els.openSettingsBtn) els.openSettingsBtn.addEventListener('click', openSettings);
+            if (els.manageTypesInlineBtn) els.manageTypesInlineBtn.addEventListener('click', openSettings);
+            if (els.closeSettingsBtn) els.closeSettingsBtn.addEventListener('click', closeSettings);
+            if (els.doneSettingsBtn) els.doneSettingsBtn.addEventListener('click', closeSettings);
+
+            // About / Info Modal Listeners
+            function openInfoModal() {
+                haptic(10);
+                if (els.infoModal) els.infoModal.classList.remove('hidden');
+            }
+
+            function closeInfoModal() {
+                haptic(10);
+                if (els.infoModal) els.infoModal.classList.add('hidden');
+            }
+
+            if (els.openInfoBtn) els.openInfoBtn.addEventListener('click', openInfoModal);
+            if (els.closeInfoBtn) els.closeInfoBtn.addEventListener('click', closeInfoModal);
+            if (els.infoModal) {
+                els.infoModal.addEventListener('click', (e) => {
+                    if (e.target === els.infoModal) {
+                        closeInfoModal();
+                    }
+                });
+            }
+
+            if (els.aboutWhatsappBtn) {
+                els.aboutWhatsappBtn.addEventListener('click', () => {
+                    haptic(12);
+                    window.open('https://wa.me/' + '94788034000', '_blank', 'noopener,noreferrer');
+                });
+            }
+
+            if (els.aboutGithubBtn) {
+                els.aboutGithubBtn.addEventListener('click', () => {
+                    haptic(12);
+                    window.open('https://github.com/' + 'Osadachami123', '_blank', 'noopener,noreferrer');
+                });
+            }
+
+            document.querySelectorAll('.corner-pill').forEach((pill) => {
+                pill.addEventListener('click', () => {
+                    haptic(10);
+                    stampCorner = pill.getAttribute('data-corner') || 'TR';
+                    persistSettings();
+                    renderUI();
+                });
+            });
+
+            document.querySelectorAll('.theme-pill').forEach((pill) => {
+                pill.addEventListener('click', () => {
+                    haptic(10);
+                    stampTheme = pill.getAttribute('data-theme') || 'YELLOW';
+                    persistSettings();
+                    renderUI();
+                });
+            });
+
+            if (els.addTagTypeBtn && els.newTagTypeInput) {
+                els.addTagTypeBtn.addEventListener('click', () => {
+                    const raw = els.newTagTypeInput.value.trim();
+                    if (!raw) return;
+                    const formatted = raw.replace(/(\d)\s*[xX]\s*(\d)/g, '$1×$2');
+                    if (tagTypes.includes(formatted)) {
+                        showToast(`${formatted} already exists`);
+                        return;
+                    }
+                    haptic(15);
+                    tagTypes.push(formatted);
+                    activeTagType = formatted;
+                    els.newTagTypeInput.value = '';
+                    persistSettings();
+                    renderUI();
+                    showToast(`Added ${formatted}`);
+                });
+            }
+
+            if (els.resetCounterBtn) {
+                els.resetCounterBtn.addEventListener('click', () => {
+                    haptic(15);
+                    todayCounter = 0;
+                    persistSettings();
+                    if (els.todayCount) els.todayCount.textContent = '0';
+                    showToast("Today's counter reset");
+                });
+            }
+
+            // Initialize App
+            renderUI();
+            renderRecentStrip();
+        })();
+    </script>
+</body>
+</html>
