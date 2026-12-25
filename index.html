@@ -525,6 +525,9 @@
             let currentStatus = 'NONE';
             let liveStream = null;
             let isTorchOn = false;
+            let flashFallbackOk = false;   // phone can fire the flash only at the moment of capture
+            let torchWarned = false;
+            let shutterBusy = false;
             let recentCaptures = [];
             let toastTimer = null;
 
@@ -906,10 +909,22 @@
             // --- Torch / Flash Control ---
             function updateTorchButtonUI() {
                 if (!els.torchToggleBtn) return;
-                if (isTorchOn) {
+                if (torchEnabled && (isTorchOn || flashFallbackOk)) {
                     els.torchToggleBtn.className = 'w-10 h-10 rounded-full bg-amber-400 border border-amber-200 text-black flex items-center justify-center shadow-lg shadow-amber-400/50 active:scale-95 transition';
                 } else {
                     els.torchToggleBtn.className = 'w-10 h-10 rounded-full bg-zinc-900 border border-zinc-700 text-zinc-200 flex items-center justify-center active:scale-95 transition';
+                }
+            }
+
+            const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+            function trackSupportsTorch(track) {
+                try {
+                    if (!track || typeof track.getCapabilities !== 'function') return false;
+                    const caps = track.getCapabilities();
+                    return Boolean(caps && 'torch' in caps);
+                } catch {
+                    return false;
                 }
             }
 
@@ -921,21 +936,86 @@
                 }
                 const track = liveStream.getVideoTracks()[0];
                 if (!track || typeof track.applyConstraints !== 'function') {
-                    if (enable && !silent) showToast('Flash not supported on this device/browser');
                     isTorchOn = false;
                     updateTorchButtonUI();
                     return false;
                 }
+                const want = Boolean(enable);
+                const attempts = want ? 3 : 1;
+                for (let i = 0; i < attempts; i++) {
+                    // Try the standard "advanced" form first, then the plain form (some phones only accept one)
+                    const forms = [{ advanced: [{ torch: want }] }, { torch: want }];
+                    for (const constraints of forms) {
+                        try {
+                            await track.applyConstraints(constraints);
+                            isTorchOn = want;
+                            updateTorchButtonUI();
+                            return true;
+                        } catch {}
+                    }
+                    if (i < attempts - 1) await sleep(300);   // torch often needs a moment after camera start
+                }
+                isTorchOn = false;
+                updateTorchButtonUI();
+                return false;
+            }
+
+            // Many phones have several back cameras (wide / ultra-wide / tele) and only the MAIN one has the flash.
+            // If the camera we got can't do torch, try the other back cameras until we find one that can.
+            async function acquireStream() {
+                const sizes = { width: { ideal: 1440 }, height: { ideal: 1440 } };
+                let stream = await navigator.mediaDevices.getUserMedia({
+                    video: Object.assign({ facingMode: { ideal: 'environment' } }, sizes),
+                    audio: false
+                });
+                const track = stream.getVideoTracks()[0];
+                if (!torchEnabled || trackSupportsTorch(track) || typeof track.getCapabilities !== 'function') {
+                    return stream;
+                }
                 try {
-                    await track.applyConstraints({ advanced: [{ torch: Boolean(enable) }] });
-                    isTorchOn = Boolean(enable);
-                    updateTorchButtonUI();
-                    return true;
+                    const currentId = track.getSettings ? track.getSettings().deviceId : null;
+                    const cams = (await navigator.mediaDevices.enumerateDevices())
+                        .filter((d) => d.kind === 'videoinput' && d.deviceId !== currentId && !/front|user|selfie/i.test(d.label));
+                    for (const cam of cams) {
+                        try {
+                            const alt = await navigator.mediaDevices.getUserMedia({
+                                video: Object.assign({ deviceId: { exact: cam.deviceId } }, sizes),
+                                audio: false
+                            });
+                            if (trackSupportsTorch(alt.getVideoTracks()[0])) {
+                                stream.getTracks().forEach((t) => t.stop());
+                                return alt;
+                            }
+                            alt.getTracks().forEach((t) => t.stop());
+                        } catch {}
+                    }
+                } catch {}
+                return stream;
+            }
+
+            // Fallback for phones where live torch is blocked: fire the flash while the photo is taken.
+            async function flashFallbackAvailable() {
+                try {
+                    if (!liveStream || typeof ImageCapture === 'undefined') return false;
+                    const ic = new ImageCapture(liveStream.getVideoTracks()[0]);
+                    const caps = await ic.getPhotoCapabilities();
+                    return Array.isArray(caps.fillLightMode) && caps.fillLightMode.includes('flash');
                 } catch {
-                    if (enable && !silent) showToast('Flash not supported on this device/browser');
-                    isTorchOn = false;
-                    updateTorchButtonUI();
                     return false;
+                }
+            }
+
+            async function captureWithFlashFallback() {
+                if (!torchEnabled || isTorchOn || !flashFallbackOk || !liveStream) return null;
+                try {
+                    const ic = new ImageCapture(liveStream.getVideoTracks()[0]);
+                    const blob = await ic.takePhoto({ fillLightMode: 'flash' });
+                    const bmp = await createImageBitmap(blob);
+                    const url = cropSourceToSquareDataUrl(bmp, bmp.width, bmp.height);
+                    if (bmp.close) bmp.close();
+                    return url;
+                } catch {
+                    return null;
                 }
             }
 
@@ -948,23 +1028,35 @@
                 }
                 try {
                     if (!liveStream) {
-                        liveStream = await navigator.mediaDevices.getUserMedia({
-                            video: {
-                                facingMode: { ideal: 'environment' },
-                                width: { ideal: 1440 },
-                                height: { ideal: 1440 }
-                            },
-                            audio: false
-                        });
+                        liveStream = await acquireStream();
                     }
-                    if (els.liveVideo) els.liveVideo.srcObject = liveStream;
+                    if (els.liveVideo) {
+                        els.liveVideo.srcObject = liveStream;
+                        try { els.liveVideo.play(); } catch {}
+                    }
                     if (els.cameraTypeBadge) els.cameraTypeBadge.textContent = activeTagType;
                     if (els.cameraModal) els.cameraModal.classList.remove('hidden');
 
                     if (torchEnabled) {
-                        await setTorch(true, true);
+                        // Wait until the video is really running before asking for the torch
+                        if (els.liveVideo && els.liveVideo.readyState < 2) {
+                            await new Promise((resolve) => {
+                                els.liveVideo.addEventListener('loadeddata', resolve, { once: true });
+                                setTimeout(resolve, 1500);
+                            });
+                        }
+                        const ok = await setTorch(true, true);
+                        flashFallbackOk = ok ? false : await flashFallbackAvailable();
+                        updateTorchButtonUI();
+                        if (!ok && !torchWarned) {
+                            torchWarned = true;
+                            showToast(flashFallbackOk
+                                ? 'Live flash blocked — flash will fire when you take the photo'
+                                : 'This browser blocks flash (use Chrome on Android, or Sys Cam)');
+                        }
                     } else {
                         isTorchOn = false;
+                        flashFallbackOk = false;
                         updateTorchButtonUI();
                     }
                 } catch {
@@ -1188,11 +1280,20 @@
             if (els.torchToggleBtn) {
                 els.torchToggleBtn.addEventListener('click', () => {
                     haptic(12);
-                    const targetState = !isTorchOn;
+                    const targetState = !torchEnabled;
                     torchEnabled = targetState;
                     persistSettings();
                     renderUI();
-                    setTorch(targetState, false);
+                    if (!targetState) flashFallbackOk = false;
+                    setTorch(targetState, true).then(async (ok) => {
+                        if (targetState && !ok) {
+                            flashFallbackOk = await flashFallbackAvailable();
+                            showToast(flashFallbackOk
+                                ? 'Live flash blocked — flash will fire when you take the photo'
+                                : 'Flash not supported on this device/browser');
+                        }
+                        updateTorchButtonUI();
+                    });
                 });
             }
 
@@ -1213,15 +1314,23 @@
             }
 
             if (els.shutterBtn) {
-                els.shutterBtn.addEventListener('click', () => {
+                els.shutterBtn.addEventListener('click', async () => {
                     haptic(25);
-                    if (!els.liveVideo) return;
-                    const vw = els.liveVideo.videoWidth;
-                    const vh = els.liveVideo.videoHeight;
-                    if (!vw || !vh) return;
-                    const squareDataUrl = cropSourceToSquareDataUrl(els.liveVideo, vw, vh);
-                    closeLiveCamera(!autoOpenCamera);
-                    openKeypadWithSquareImage(squareDataUrl);
+                    if (!els.liveVideo || shutterBusy) return;
+                    shutterBusy = true;
+                    try {
+                        let squareDataUrl = await captureWithFlashFallback();
+                        if (!squareDataUrl) {
+                            const vw = els.liveVideo.videoWidth;
+                            const vh = els.liveVideo.videoHeight;
+                            if (!vw || !vh) return;
+                            squareDataUrl = cropSourceToSquareDataUrl(els.liveVideo, vw, vh);
+                        }
+                        closeLiveCamera(!autoOpenCamera);
+                        openKeypadWithSquareImage(squareDataUrl);
+                    } finally {
+                        shutterBusy = false;
+                    }
                 });
             }
 
